@@ -8,6 +8,7 @@ import { loadRoute } from "./config/checkpoints.js";
 import { GameManager } from "./game/game-manager.js";
 import { wildcard } from "./mqtt/topics.js";
 import { EventStore } from "./persistence/event-store.js";
+import { requireAdminToken } from "./admin-auth.js";
 
 const port = Number(process.env.PORT ?? 3000);
 const gameId = process.env.GAME_ID ?? "game-001";
@@ -37,11 +38,11 @@ app.use(cors({ origin: corsOrigin }));
 app.use(express.json({ limit: "32kb" }));
 app.get("/health", (_, response) => response.json({ ok: true, mqttConnected: mqttClient.connected, game: manager.publicState() }));
 app.get("/api/game", (_, response) => response.json(manager.publicState()));
-app.post("/api/game/start", async (_, response, next) => {
+app.post("/api/game/start", requireAdminToken, async (_, response, next) => {
   if (!mqttClient.connected) return response.status(503).json({ error: "MQTT broker unavailable" });
   try { response.status(201).json(await manager.start()); } catch (error) { next(error); }
 });
-app.post("/api/game/end", async (_, response, next) => {
+app.post("/api/game/end", requireAdminToken, async (_, response, next) => {
   if (!mqttClient.connected) return response.status(503).json({ error: "MQTT broker unavailable" });
   try { await manager.end(); response.status(204).end(); } catch (error) { next(error); }
 });
