@@ -12,9 +12,16 @@ export class EventStore {
   constructor(file = path.resolve("data/events.csv")) {
     this.file = file;
     this.initialized = false;
+    this.pending = Promise.resolve();
   }
 
-  async record(event) {
+  record(event) {
+    const operation = this.pending.then(() => this._record(event));
+    this.pending = operation.catch(() => {});
+    return operation;
+  }
+
+  async _record(event) {
     await mkdir(path.dirname(this.file), { recursive: true });
     let header = "";
     if (!this.initialized) {
@@ -25,7 +32,7 @@ export class EventStore {
         header = `${fields.join(",")}\n`;
       }
     }
-    this.initialized = true;
     await appendFile(this.file, `${header}${fields.map((field) => csv(event[field])).join(",")}\n`, "utf8");
+    this.initialized = true;
   }
 }

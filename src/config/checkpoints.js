@@ -7,8 +7,9 @@ const defaultCheckpoints = [
 export function loadRoute() {
   const configured = process.env.GAME_SEQUENCE;
   const sequence = configured ? JSON.parse(configured) : defaultCheckpoints.map(({ checkpointId }) => checkpointId);
-  if (!Array.isArray(sequence) || sequence.length === 0 || !sequence.every(Number.isInteger)) {
-    throw new Error("GAME_SEQUENCE deve ser um array JSON não vazio de IDs inteiros");
+  if (!Array.isArray(sequence) || sequence.length === 0 ||
+      !sequence.every((id) => Number.isInteger(id) && id >= 1 && id <= 65535)) {
+    throw new Error("GAME_SEQUENCE deve ser um array JSON não vazio de IDs entre 1 e 65535");
   }
   if (new Set(sequence).size !== sequence.length) throw new Error("GAME_SEQUENCE não pode repetir checkpoints");
   const clues = new Map(defaultCheckpoints.map((checkpoint) => [checkpoint.checkpointId, checkpoint.clue]));
