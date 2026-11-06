@@ -9,8 +9,20 @@ import { createPublisher } from "./mqtt/publisher.js";
 import { createMessageHandler } from "./mqtt/message-handler.js";
 import { readRuntimeConfig } from "./config/runtime.js";
 
-const { port, gameId, heartbeatTimeoutMs, mqttUrl, commandTimeoutMs, trustProxy, finalStageEnabled } = readRuntimeConfig();
-const mqttOptions = { reconnectPeriod: 2000, connectTimeout: 10000, clean: true };
+const {
+  port,
+  gameId,
+  heartbeatTimeoutMs,
+  mqttUrl,
+  commandTimeoutMs,
+  trustProxy,
+  finalStageEnabled,
+} = readRuntimeConfig();
+const mqttOptions = {
+  reconnectPeriod: 2000,
+  connectTimeout: 10000,
+  clean: true,
+};
 if (process.env.MQTT_USERNAME) mqttOptions.username = process.env.MQTT_USERNAME;
 if (process.env.MQTT_PASSWORD) mqttOptions.password = process.env.MQTT_PASSWORD;
 const corsOrigin = process.env.CORS_ORIGIN || "*";
@@ -23,8 +35,14 @@ const manager = new GameManager({
   gameId,
   route: loadRoute(),
   finalStageEnabled,
-  record: (event) => store.record(event).catch((error) => console.error("event log failure", error)),
-  publish: createPublisher(mqttClient, { timeoutMs: commandTimeoutMs, isReady: () => mqttReady }),
+  record: (event) =>
+    store
+      .record(event)
+      .catch((error) => console.error("event log failure", error)),
+  publish: createPublisher(mqttClient, {
+    timeoutMs: commandTimeoutMs,
+    isReady: () => mqttReady,
+  }),
 });
 
 const { server, io } = createGameServer({
@@ -42,14 +60,19 @@ mqttClient.on("connect", () => {
   mqttClient.subscribe(wildcard(gameId), { qos: 1 }, (error, granted) => {
     if (revision !== subscriptionRevision) return;
     if (error || !granted?.length || granted.some(({ qos }) => qos === 128)) {
-      console.error("MQTT subscription failed; game commands remain unavailable");
+      console.error(
+        "MQTT subscription failed; game commands remain unavailable",
+      );
       return;
     }
     mqttReady = mqttClient.connected;
     console.log("MQTT subscription ready");
   });
 });
-mqttClient.on("close", () => { mqttReady = false; ++subscriptionRevision; });
+mqttClient.on("close", () => {
+  mqttReady = false;
+  ++subscriptionRevision;
+});
 mqttClient.on("reconnect", () => console.log("MQTT reconnecting"));
 mqttClient.on("error", (error) => console.error("MQTT error", error.message));
 const handleMessage = createMessageHandler(manager);
@@ -61,7 +84,10 @@ mqttClient.on("message", async (topic, raw, packet) => {
   }
 });
 
-const heartbeat = setInterval(() => manager.markOffline(heartbeatTimeoutMs), Math.min(heartbeatTimeoutMs, 5000));
+const heartbeat = setInterval(
+  () => manager.markOffline(heartbeatTimeoutMs),
+  Math.min(heartbeatTimeoutMs, 5000),
+);
 heartbeat.unref();
 server.listen(port, () => console.log(`Treasure server running on :${port}`));
 
@@ -73,7 +99,12 @@ function shutdown() {
   clearInterval(heartbeat);
   const deadline = setTimeout(() => process.exit(1), 5000);
   deadline.unref();
-  io.close(() => mqttClient.end(true, () => { clearTimeout(deadline); process.exit(0); }));
+  io.close(() =>
+    mqttClient.end(true, () => {
+      clearTimeout(deadline);
+      process.exit(0);
+    }),
+  );
 }
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
