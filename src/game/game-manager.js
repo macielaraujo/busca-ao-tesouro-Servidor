@@ -31,6 +31,7 @@ export class GameManager {
     this.finishedAt = null;
     this.lastEventAt = null;
     this.processed = new Map();
+    this._lastResync = new Map();
   }
 
   get transitioning() { return this._controlsPending > 0; }
@@ -184,6 +185,24 @@ export class GameManager {
     });
     await this.log({ ...message, checkpointId, event: message.type });
     this.emit();
+    if (message.type === "HEARTBEAT" && message.state === "INACTIVE") this._resyncActive(checkpointId);
+  }
+
+  // Uma ESP que reinicia volta INACTIVE e não recupera o estado sozinha. Se o heartbeat
+  // mostra INACTIVE na pista que deveria estar ativa, reenvia o ACTIVATE (a ESP ignora se já ativa).
+  // Limitado a um reenvio a cada 5 s por pista e executado na mesma fila das capturas.
+  _resyncActive(checkpointId) {
+    if (this.status !== GameStatus.RUNNING || this._controlsPending > 0 ||
+        this.route[this.currentIndex]?.checkpointId !== checkpointId) return;
+    const now = Date.now();
+    if (now - (this._lastResync.get(checkpointId) ?? 0) < 5000) return;
+    this._lastResync.set(checkpointId, now);
+    this._enqueue(async () => {
+      if (this.status !== GameStatus.RUNNING || this._controlsPending > 0 ||
+          this.route[this.currentIndex]?.checkpointId !== checkpointId) return;
+      await this.send(checkpointId, { type: "ACTIVATE" });
+      await this.log({ event: "ACTIVATE_RESYNC", checkpointId, accepted: true });
+    }).catch(() => {});
   }
 
   markOffline(timeoutMs) {

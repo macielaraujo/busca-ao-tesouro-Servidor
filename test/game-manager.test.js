@@ -146,3 +146,36 @@ test("tentativa fora de hora não bloqueia a sequência quando a pista ativa", a
   await manager.handleCapture({ gameId: "game-001", checkpointId: 1, deviceId: "cp-1", seq: 1 });
   assert.equal((await manager.handleCapture(early)).accepted, true);
 });
+
+test("resends ACTIVATE when the active checkpoint reports INACTIVE after a reboot", async () => {
+  const { manager, published } = setup();
+  await manager.start();
+  const activates = () => published.filter(({ message }) => message.type === "ACTIVATE").length;
+  const before = activates();
+
+  // Pista que não é a ativa: nada é reenviado.
+  await manager.updateDevice(2, { type: "HEARTBEAT", state: "INACTIVE" });
+  await manager._operations;
+  assert.equal(activates(), before);
+
+  // Pista ativa já ACTIVE: nada é reenviado.
+  await manager.updateDevice(1, { type: "HEARTBEAT", state: "ACTIVE" });
+  await manager._operations;
+  assert.equal(activates(), before);
+
+  // Pista ativa INACTIVE: reenvia uma vez; o limite de 5 s evita repetição.
+  await manager.updateDevice(1, { type: "HEARTBEAT", state: "INACTIVE" });
+  await manager._operations;
+  assert.equal(activates(), before + 1);
+  assert.equal(published.at(-1).message.checkpointId, 1);
+  await manager.updateDevice(1, { type: "HEARTBEAT", state: "INACTIVE" });
+  await manager._operations;
+  assert.equal(activates(), before + 1);
+});
+
+test("does not resend ACTIVATE when no game is running", async () => {
+  const { manager, published } = setup();
+  await manager.updateDevice(1, { type: "HEARTBEAT", state: "INACTIVE" });
+  await manager._operations;
+  assert.equal(published.length, 0);
+});
